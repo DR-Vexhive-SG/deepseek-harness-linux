@@ -1,12 +1,13 @@
 /** Exercise filtered Desktop native and HTML dependencies under its Electron Node runtime. */
 
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFile, execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
+import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { checkPnpm } from './pnpm-smoke.mjs'
 
@@ -18,6 +19,9 @@ assert.equal(process.versions.node, descriptor.release.nodeVersion, 'Run with th
 assert.equal(process.platform, descriptor.platform)
 assert.equal(process.arch, descriptor.arch)
 const resourcesRuntime = process.argv[3] ?? join(dirname(root), 'runtime')
+// A standalone Node cannot require files inside an ASAR archive, so the sharp check reads the same
+// payload from the prepared directory electron-builder packed that archive from.
+const sharpRoot = process.argv[4] ?? root
 const requireRuntime = createRequire(join(root, 'package.json'))
 const scratch = mkdtempSync(join(tmpdir(), 'dsh-runtime-payload-'))
 
@@ -102,12 +106,42 @@ function checkKoffi() {
       : library.func('int getpid(void)')
     assert.equal(getPid(), process.pid)
   } finally {
-    library.unload()
+    // `koffi.load(null)` maps the process image itself; closing that handle releases libc and the
+    // next libvips call segfaults on Linux, so only an explicitly opened Windows DLL is unloaded.
+    if (process.platform === 'win32') library.unload()
   }
 }
 
-/** Encode and decode a pixel through the packaged libvips binary. */
-async function checkSharp() {
+/**
+ * Encode and decode a pixel through the packaged libvips binary.
+ * @param dshRoot - dsh directory owning the runtime's dependencies, outside any ASAR archive.
+ */
+async function checkSharp(dshRoot) {
+  const standalone = join(resourcesRuntime, 'primary-runtime', 'dependencies', 'node', 'bin', 'node')
+  if (process.versions.electron !== undefined && process.platform === 'linux' && existsSync(standalone)) {
+    // Desktop runs dsh's Node code under this standalone Node on Linux, where sharp's prebuilt libvips
+    // decodes images; inside Electron's own C++ runtime the same call segfaults.
+    const script = `
+const assert = require('node:assert/strict')
+const sharp = require(${JSON.stringify(join(dshRoot, 'node_modules', 'sharp'))})
+const pixel = Buffer.from([17, 103, 231])
+;(async () => {
+  const png = await sharp(pixel, { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer()
+  const decoded = await sharp(png).raw().toBuffer({ resolveWithObject: true })
+  assert.equal(decoded.info.width, 1)
+  assert.equal(decoded.info.height, 1)
+  assert.equal(decoded.info.channels, 3)
+  assert.deepEqual(decoded.data, pixel)
+  console.log('runtime-payload-sharp-ok')
+})().catch(error => { console.error(error); process.exit(1) })
+`
+    const { stdout } = await promisify(execFile)(standalone, ['-e', script], {
+      timeout: 45_000, windowsHide: true,
+      env: Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(?:systemroot|windir|LD_LIBRARY_PATH)$/iu.test(name))),
+    })
+    assert.match(stdout, /runtime-payload-sharp-ok/u)
+    return
+  }
   const sharp = requireRuntime('sharp')
   const pixel = Buffer.from([17, 103, 231])
   const png = await sharp(pixel, { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer()
@@ -140,7 +174,7 @@ try {
   console.error('runtime payload: koffi')
   checkKoffi()
   console.error('runtime payload: sharp')
-  await checkSharp()
+  await checkSharp(sharpRoot)
   console.error('runtime payload: html')
   checkHtml()
   console.error('runtime payload: pty')

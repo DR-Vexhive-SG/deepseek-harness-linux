@@ -24,7 +24,7 @@ const digest = (contents: string) => ({
   size: Buffer.byteLength(contents), sha512: createHash('sha512').update(contents).digest('base64'),
 })
 
-async function fixture(target: 'mac-arm64' | 'mac-x64' | 'win-x64' = 'mac-arm64',
+async function fixture(target: 'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64' = 'mac-arm64',
   preset: 'production' | 'test' = 'production', channel: 'nightly' | 'stable' = 'nightly') {
   const root = await mkdtemp(join(tmpdir(), 'desktop-rollout-'))
   try {

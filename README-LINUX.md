@@ -1,0 +1,164 @@
+# DeepSeek Harness para Linux (fork)
+
+Este repositorio es un **fork de [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`)** que
+añade un objetivo de empaquetado **`linux-x64`** con **AppImage**, para ejecutar el harness completo —incluido su
+agente y sus herramientas— directamente en Linux, sin depender de la Web UI ni de un servidor remoto.
+
+- Base: `dsh` **0.2.3-alpha.3**, commit `841f76d3`, licencia **MIT** (ver [LICENSE](LICENSE)).
+- Plataforma soportada por este fork: **Linux x86_64** (probado en Fedora 44 KDE Wayland).
+- No se modifica nada de macOS ni Windows: el port es aditivo y su comportamiento previo queda intacto.
+
+## Estado verificado
+
+En la máquina de referencia (Fedora 44, Node 24, pnpm) el port pasa:
+
+- Las **8/8 compuertas** de build y el `typecheck` del repo.
+- `pnpm install --frozen-lockfile`.
+- El empaquetado completo y el smoke del runtime empaquetado.
+- La AppImage generada (**~417 MB**) arranca la GUI y abre una sesión de agente funcional.
+  El único `ERROR` del log es `mime_util_xdg`, inocuo en un escritorio sin `xdg-mime` configurado.
+
+## Qué cambia respecto de upstream
+
+Todo el soporte de Linux está concentrado en la capa de empaquetado de escritorio; no se toca el núcleo del agente.
+
+### 1. Objetivo `linux-x64` en el pipeline de release
+
+- `apps/desktop-publisher/src/*`: `linux-x64` se acepta como target en auto-update, ruta de publicación,
+  targets/paquetes y almacén de releases.
+- `apps/desktop/scripts/desktop-upload-plan.ts`, `upload-target.ts`, `publish-desktop-ci.ts`: el target
+  `linux-x64` entra en el plan de subida, en la lista de targets soportados y en el esquema de CI.
+- `apps/desktop/package.json`: scripts nuevos
+  `package:linux:x64`, `package:linux:x64:unsigned` y `package:linux:x64:dir`.
+
+### 2. Lanzador CLI `apps/desktop/cli/dsh-linux`
+
+Script POSIX que resuelve enlaces simbólicos y ejecuta el CLI instalado con `ELECTRON_RUN_AS_NODE=1`, apuntando al
+`bin` del runtime y al `cli.js` de `@deepseek-ai/dsh-desktop-host`. Es la contraparte Linux de `dsh` (macOS) y
+`dsh.cmd` (Windows), y `prepare-cli.ts` lo copia como `runtime/cli/bin/dsh` con permisos `0755`.
+
+### 3. electron-builder en Linux
+
+- `linux.target = ['AppImage']`, `executableName = 'deepseek-harness'`, icono `resources/icon.png` y
+  `category = 'Development'` (aparece en el menú del escritorio como aplicación de desarrollo).
+- No hay canal firmado para Linux: `package:linux:x64:unsigned` reutiliza los valores locales de macOS
+  (`localMacOSPackageEnvironment()`) en vez de leer un `.env` de release de otra plataforma, y no valida el
+  entorno de política de despliegue.
+
+### 4. `dsh` fuera del ASAR en Linux
+
+El Host de Linux corre bajo el **Node standalone del runtime**, y ese Node no puede leer archivos dentro de un
+archivo ASAR. Por eso, en Linux:
+
+- `electron-builder-config.mjs` **no** empaqueta `dsh` dentro de `app.asar`; lo publica como
+  `extraResources` en `resources/dsh`, junto con `resources/dsh/node_modules` (con los enlaces de pnpm que
+  resuelven dentro de la copia).
+- `main.ts` resuelve `runtimeDsh()` a `resources/dsh` cuando existe, y cae al valor de desarrollo/ASAR solo como
+  respaldo.
+- `smoke-packaged-runtime.ts` comprueba el layout `linux-unpacked`, `resources/` (no `Resources/`), el
+  ejecutable `deepseek-harness` y la ruta `resources/dsh`; `smoke-prepared-runtime.ts` y el fixture
+  `runtime-payload-smoke.mjs` leen `sharp` desde ese directorio preparado, no desde el ASAR.
+
+### 5. Host bajo el Node standalone (sharp/libvips)
+
+Dentro del runtime C++ propio de Electron, la `libvips` precompilada de `sharp` **revienta (segfault)** al
+decodificar imágenes en Linux. Por eso:
+
+- `main.ts` (`runtimeNode()`) usa, en Linux empaquetado, el Node del runtime
+  (`resources/runtime/primary-runtime/dependencies/node/bin/node`) como ejecutable del Host y de sus procesos
+  hijo, con respaldo a `process.execPath`.
+- El smoke de `sharp` repite la prueba con ese mismo Node standalone.
+- `checkKoffi()` ya no hace `unload()` en Linux: `koffi.load(null)` mapea la propia imagen del proceso y cerrar
+  ese handle libera `libc`, lo que provoca un segfault en la siguiente llamada a `libvips`.
+
+### 6. Resolución de módulos internos
+
+`packages/boot/app-boot/src/profile-resolution/resolver.ts`: Electron rechaza `require('internal/…')` incluso con
+`--expose-internals`, así que el shell lo resuelve mediante el addon `node-addon-require-builtin`. Un Node
+standalone (el que usa Linux) sí expone esos módulos: cuando `process.versions.electron` es `undefined`, el
+resolver usa `require()` directo, sin el addon.
+
+### 7. Herramientas de build
+
+- `prepare-runtime.ts` / `prepare-dsh.ts`: en Linux el ejecutable de Electron está en la raíz del archivo
+  (`electron`), no dentro de `Electron.app`; el helper `NODE`/`executable` elige la ruta según la plataforma del
+  host.
+- `desktop-toolchain-preflight.ts`, `package-target.ts`, `desktop-build-paths.mjs`,
+  `desktop-package-environment.*`: aceptan `linux` como plataforma, exigen un host Linux para `linux-x64` y
+  resuelven las rutas de build/artefactos del target.
+
+## Requisitos
+
+- Linux x86_64 con escritorio (probado en KDE Wayland).
+- Node.js 24 y pnpm (el repo usa el workspace de pnpm).
+- Para ejecutar la AppImage sin extraerla: FUSE 2 (`libfuse.so.2`); si no está, se puede extraer (ver abajo).
+- No se necesita clave de API de DeepSeek para arrancar la app; sí para usar modelos remotos.
+
+## Compilar
+
+```sh
+# en la raíz del repo
+corepack enable            # o instala pnpm 10
+pnpm install --frozen-lockfile
+
+cd apps/desktop
+pnpm run package:linux:x64:unsigned
+```
+
+La AppImage queda en:
+
+```
+apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/deepseek-harness-0.2.3-alpha.3-linux-x86_64-unsigned.AppImage
+```
+
+`pnpm run package:linux:x64:dir` genera solo el directorio `linux-unpacked` (útil para depurar el empaquetado sin
+crear la AppImage). Si quieres reutilizar los artefactos ya preparados, `DSH_DESKTOP_PACKAGING_REUSE=1` evita
+recomprimir.
+
+## Ejecutar
+
+```sh
+chmod +x deepseek-harness-*.AppImage
+./deepseek-harness-*.AppImage --no-sandbox
+```
+
+Sin FUSE:
+
+```sh
+./deepseek-harness-*.AppImage --appimage-extract
+./squashfs-root/AppRun --no-sandbox
+```
+
+`--no-sandbox` evita el sandbox de Chromium en kernels con `unprivileged_userns_clone` restringido. La app abre
+la ventana del harness y guarda su perfil en `~/.dsh` (configuración, proveedores y sesiones), igual que en macOS y
+Windows.
+
+### CLI
+
+El CLI instalado por el paquete queda en `resources/runtime/cli/bin/dsh` y se ejecuta con:
+
+```sh
+./squashfs-root/resources/runtime/cli/bin/dsh --help
+```
+
+En un checkout de desarrollo se puede usar `apps/desktop/cli/dsh-linux` de la misma forma.
+
+## Limitaciones de este fork
+
+- Solo **x64**: no hay build `linux-arm64`.
+- **Sin firma ni auto-actualización**: no hay canal de release firmado para Linux, ni workflow
+  `linux-package.yml` en `.github/workflows/` (el mapa de targets lo referencia, pero el archivo no forma parte de
+  este fork). Publicar releases de Linux queda para quien añada ese workflow y su runner.
+- El Host depende del **Node standalone** incluido en el runtime; si se elimina de `resources/runtime`, el Host cae
+  a `process.execPath` y `sharp` puede provocar un segfault al decodificar imágenes.
+- El port se validó en Fedora 44 KDE Wayland; no se probó en X11, GNOME ni otras distribuciones.
+
+## Créditos y licencia
+
+Todo el trabajo original es de **DeepSeek AI** y los contribuidores de
+[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness), publicado bajo licencia **MIT**.
+Este fork solo añade el port a Linux descrito arriba; conserva el aviso de copyright y la licencia originales
+(ver [LICENSE](LICENSE) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+
+La documentación de uso general del harness (arquitectura de plugins, configuración, proveedores) está en el
+[README original](README.md) y en [docs/](docs/).

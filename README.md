@@ -2,6 +2,9 @@
 
 English | [中文](README.zh.md)
 
+> **Linux port (fork):** this fork adds a `linux-x64` AppImage target that runs the Host under the runtime's
+> standalone Node. See [README-LINUX.md](README-LINUX.md) (Spanish).
+
 DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
 
 It is built on an **everything-is-a-plugin** architecture and powered by [Cordis](https://github.com/cordiverse/cordis), whose design is described in [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512).

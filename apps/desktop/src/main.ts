@@ -7,6 +7,7 @@ import { DesktopUpdateSettings, type DesktopUpdateConfigVersion } from './update
 import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
+import { existsSync } from 'node:fs'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -207,15 +208,40 @@ interface RuntimeResources {
   readonly dsh: string
 }
 
+/**
+ * dsh directory the shell loads. Linux ships it outside the archive, beside the runtime.
+ * @param development - True for an unpackaged shell, which builds dsh in place.
+ * @returns Absolute path of the dsh directory.
+ */
+function runtimeDsh(development: boolean): string {
+  if (development) {
+    return process.env.DSH_DESKTOP_DSH_DIR ?? join(app.getAppPath(), '.desktop-build', 'development', 'project')
+  }
+  const unpacked = join(process.resourcesPath, 'dsh')
+  return existsSync(unpacked) ? unpacked : join(app.getAppPath(), 'dsh')
+}
+
+/**
+ * Executable that runs dsh's Node code. On Linux, Electron's own C++ runtime makes sharp's
+ * prebuilt libvips crash while decoding images, so the standalone Node shipped in the runtime runs
+ * the Host and its plugin children instead.
+ * @param development - True for an unpackaged shell, which has no prepared runtime to borrow from.
+ * @returns Absolute path of the Node executable for the Host process.
+ */
+function runtimeNode(development: boolean): string {
+  if (development || process.platform !== 'linux') return process.execPath
+  const bundled = join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node')
+  return existsSync(bundled) ? bundled : process.execPath
+}
+
 function runtimeResources(): RuntimeResources {
   const development = !app.isPackaged
-  const node = process.execPath
+  const node = runtimeNode(development)
   const nodeBin = development ? join(app.getAppPath(), 'scripts', 'node-bin') : join(process.resourcesPath, 'runtime', 'bin')
   const pnpm = (development ? process.env.DSH_DESKTOP_PNPM_ENTRY : undefined)
     ?? (development ? join(app.getAppPath(), 'node_modules', 'pnpm', 'bin', 'pnpm.mjs')
       : join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs'))
-  const dsh = (development ? process.env.DSH_DESKTOP_DSH_DIR : undefined)
-    ?? (development ? join(app.getAppPath(), '.desktop-build', 'development', 'project') : join(app.getAppPath(), 'dsh'))
+  const dsh = runtimeDsh(development)
   const nativeRoot = development ? app.getAppPath() : join(process.resourcesPath, 'app.asar.unpacked')
   const frameReceiverPath = join(nativeRoot, 'lib', 'native', `${process.platform}-${process.arch}`, 'frame-forwarding.node')
   return { node, nodeBin, pnpm, dsh, frameReceiverPath }
