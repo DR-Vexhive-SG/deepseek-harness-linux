@@ -313,6 +313,18 @@ Propuesta publicada: [Discussions #14852 — Desktop target for Linux: AppImage 
   a `process.execPath` y `sharp` puede provocar un segfault al decodificar imágenes.
 - El port se validó en Fedora 44 KDE Wayland; no se probó en X11, GNOME ni otras distribuciones.
 
+## Soporte comercial
+
+Si tu equipo necesita el harness con un target de Linux dentro de su propia infraestructura, ofrezco
+consultoría de portabilidad y empaquetado a medida: el target `linux-x64` con build reproducible, la AppImage
+firmada con tu clave, el runtime y los CLIs vendorizados por plataforma, y el workflow de release en tu CI.
+
+- Alcance típico: port, build reproducible, smoke test y documentación en una rama que puedas mergear o retirar.
+- Contacto: `vexhive@tuta.io` con el repo, la distribución de destino y el formato que necesitas
+  (AppImage, `.deb`, `.rpm`).
+- El código es **MIT**: un build o un fork privado tuyo no necesita licencia comercial; lo que se paga es el
+  trabajo de port y soporte, no una licencia de uso.
+
 ## Créditos y licencia
 
 Todo el trabajo original es de **DeepSeek AI** y los contribuidores de
