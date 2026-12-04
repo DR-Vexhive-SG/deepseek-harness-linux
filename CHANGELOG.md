@@ -9,8 +9,24 @@ upstream más un sufijo `-linux.<n>`, y cada entrada nombra el Release del upstr
 
 ## [Sin publicar]
 
-- Rebasado sobre el upstream `dsh` 0.2.3-alpha.3 (tag `dsh-v0.2.3-alpha.3`). Sin cambios propios desde el último
-  Release del fork.
+Base: upstream `dsh` 0.2.3-alpha.3 (tag `dsh-v0.2.3-alpha.3`).
+
+### Sincronizado
+
+- Rebase sobre `origin/master` sin commits nuevos: el upstream sigue en `dsh-v0.2.3-alpha.3` y su última tag
+  publicada es la misma, así que ningún parche del port quedó obsoleto.
+- AppImage recompilada desde ese árbol (2026-12-04) y `linux-unpacked` regenerado con `resources/dsh` y
+  `resources/runtime/primary-runtime/dependencies/node/bin/node`. No es byte a byte igual a la del Release: el
+  AppImage no es reproducible (metadatos y marcas de tiempo de squashfs), y el asset publicado sigue siendo la
+  descarga canónica.
+
+### Corregido
+
+- El empaquetado invocaba pnpm como `node <npm_execpath>`, así que con un pnpm nativo (`@pnpm/exe`) Node intentaba
+  parsear el binario ELF y el build moría en su primera etapa. `package-target.ts` y `flock-entry.ts` usan ahora
+  `scripts/pnpm-invocation.ts`, que ejecuta el binario directamente y solo pasa por Node un entrypoint JavaScript.
+- `package-target.spec.ts` afirmaba que `linux-x64` era un target no soportado; ahora comprueba que se rechaza un
+  nombre desconocido y que `linux-x64` exige un host Linux.
 
 ## [0.2.3-alpha.3-linux.1] — 2026-12-03
 

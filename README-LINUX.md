@@ -113,6 +113,10 @@ resolver usa `require()` directo, sin el addon.
 - `desktop-toolchain-preflight.ts`, `package-target.ts`, `desktop-build-paths.mjs`,
   `desktop-package-environment.*`: aceptan `linux` como plataforma, exigen un host Linux para `linux-x64` y
   resuelven las rutas de build/artefactos del target.
+- `package-target.ts` y `flock-entry.ts` invocan pnpm con `scripts/pnpm-invocation.ts`: un pnpm nativo
+  (`@pnpm/exe`, lo que instala el instalador de pnpm) se ejecuta directamente, y solo un entrypoint JavaScript
+  pasa por Node. Sin eso, `node <binario ELF>` falla con `SyntaxError: Invalid or unexpected token` en la primera
+  etapa del empaquetado.
 
 ## Descarga
 
