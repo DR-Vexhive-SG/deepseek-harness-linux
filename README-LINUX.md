@@ -87,6 +87,19 @@ resolver usa `require()` directo, sin el addon.
   `desktop-package-environment.*`: aceptan `linux` como plataforma, exigen un host Linux para `linux-x64` y
   resuelven las rutas de build/artefactos del target.
 
+## Descarga
+
+Release: [dsh-linux-v0.2.3-alpha.3](https://github.com/DR-Vexhive-SG/deepseek-harness-linux/releases/tag/dsh-linux-v0.2.3-alpha.3),
+con la AppImage sin firmar (417 MB) y su `.sha256`:
+
+```
+9143969dd64a876e677ab6a296a0189def765dbff63caa10118910f43bacede5  deepseek-harness-0.2.3-alpha.3-linux-x86_64-unsigned.AppImage
+```
+
+```sh
+sha256sum -c deepseek-harness-0.2.3-alpha.3-linux-x86_64-unsigned.AppImage.sha256
+```
+
 ## Requisitos
 
 - Linux x86_64 con escritorio (probado en KDE Wayland).
