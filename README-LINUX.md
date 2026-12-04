@@ -295,6 +295,9 @@ Por eso el trabajo se devuelve como **propuesta en Discussions** —con la AppIm
 prueba— y no como PR: un PR en un repositorio que no los acepta se cierra sin revisión y no ayuda a nadie. Si el
 upstream abre PRs externos o publica su propio target de Linux, este fork se retira o se reduce a lo mínimo.
 
+Propuesta publicada: [Discussions #14852 — Desktop target for Linux: AppImage build of `dsh`](https://github.com/deepseek-ai/deepseek-harness/discussions/14852)
+(categoría *Ideas*). Las respuestas del equipo se siguen desde ese hilo, no desde este fork.
+
 ## Limitaciones de este fork
 
 - Solo **x64**: no hay build `linux-arm64`.
