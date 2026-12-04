@@ -24,10 +24,12 @@ Todo el soporte de Linux está concentrado en la capa de empaquetado de escritor
 
 ### 1. Objetivo `linux-x64` en el pipeline de release
 
-- `apps/desktop-publisher/src/*`: `linux-x64` se acepta como target en auto-update, ruta de publicación,
-  targets/paquetes y almacén de releases.
-- `apps/desktop/scripts/desktop-upload-plan.ts`, `upload-target.ts`, `publish-desktop-ci.ts`: el target
-  `linux-x64` entra en el plan de subida, en la lista de targets soportados y en el esquema de CI.
+- `apps/desktop-publisher/src/*`: `linux-x64` se acepta como target en auto-update, targets/paquetes y
+  almacén de releases; la ruta de publicación y el tipo `DesktopPublishRoute` solo admiten targets con
+  workflow de empaquetado y rechazan `linux-x64` con un mensaje explícito.
+- `apps/desktop/scripts/desktop-upload-plan.ts`, `upload-target.ts`, `package-target.ts`: el target
+  `linux-x64` entra en el plan de subida, en la lista de targets soportados y en el empaquetado local;
+  `publish-desktop-ci.ts` no lo admite en su esquema de ruta.
 - `apps/desktop/package.json`: scripts nuevos
   `package:linux:x64`, `package:linux:x64:unsigned` y `package:linux:x64:dir`.
 
