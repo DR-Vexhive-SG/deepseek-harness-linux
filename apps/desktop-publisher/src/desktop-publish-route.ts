@@ -46,6 +46,10 @@ export function resolveDesktopPublishRoute(
 ): DesktopPublishRoute {
   const run = runSchema.parse(runValue)
   const { source } = requestSchema.parse(requestValue)
+  // linux-x64 has no package workflow to match, so its artifact is published as a Release asset instead.
+  if (source.target === 'linux-x64') {
+    throw new Error('desktop publish: linux-x64 has no package workflow; attach the packaged artifact to a Release')
+  }
   const diagnostic = desktopPublishQualificationError(source.qualification)
   if (diagnostic) throw new Error(diagnostic)
   const jobs = jobsSchema.parse(jobsValue)

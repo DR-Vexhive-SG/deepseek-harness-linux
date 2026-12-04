@@ -146,9 +146,10 @@ En un checkout de desarrollo se puede usar `apps/desktop/cli/dsh-linux` de la mi
 ## Limitaciones de este fork
 
 - Solo **x64**: no hay build `linux-arm64`.
-- **Sin firma ni auto-actualización**: no hay canal de release firmado para Linux, ni workflow
-  `linux-package.yml` en `.github/workflows/` (el mapa de targets lo referencia, pero el archivo no forma parte de
-  este fork). Publicar releases de Linux queda para quien añada ese workflow y su runner.
+- **Sin firma ni auto-actualización**: no hay canal de release firmado para Linux ni workflow
+  `linux-package.yml` en `.github/workflows/`. Por eso `linux-x64` no forma parte del mapa
+  `desktopPackageWorkflows` y la publicación automática lo rechaza con un mensaje explícito: la AppImage se
+  produce en local y se adjunta a mano como asset de un GitHub Release, junto con su SHA-256.
 - El Host depende del **Node standalone** incluido en el runtime; si se elimina de `resources/runtime`, el Host cae
   a `process.execPath` y `sharp` puede provocar un segfault al decodificar imágenes.
 - El port se validó en Fedora 44 KDE Wayland; no se probó en X11, GNOME ni otras distribuciones.
