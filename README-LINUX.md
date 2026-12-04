@@ -4,9 +4,22 @@ Este repositorio es un **fork de [DeepSeek Harness](https://github.com/deepseek-
 añade un objetivo de empaquetado **`linux-x64`** con **AppImage**, para ejecutar el harness completo —incluido su
 agente y sus herramientas— directamente en Linux, sin depender de la Web UI ni de un servidor remoto.
 
-- Base: `dsh` **0.2.3-alpha.3**, commit `841f76d3`, licencia **MIT** (ver [LICENSE](LICENSE)).
+- Base: `dsh` **0.2.3-alpha.3** (tag [`dsh-v0.2.3-alpha.3`](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.3-alpha.3)), licencia **MIT** (ver [LICENSE](LICENSE)).
 - Plataforma soportada por este fork: **Linux x86_64** (probado en Fedora 44 KDE Wayland).
 - No se modifica nada de macOS ni Windows: el port es aditivo y su comportamiento previo queda intacto.
+
+## Por qué existe este fork
+
+El proyecto original publica instaladores solo para **macOS y Windows**; no hay un artefacto de escritorio para
+Linux. Por dentro el harness sí funciona en Linux —la CI, el modo headless y las herramientas de shell lo usan—,
+pero eso no le da a nadie una aplicación instalable: hoy hay que compilar el repo entero a mano.
+
+Este repositorio llena ese hueco: **un artefacto ejecutable y reproducible para Linux x86_64**, sin tocar el
+núcleo del agente. No es una bifurcación de funcionalidades; es un port de empaquetado lo más fino posible, con
+todos los cambios concentrados en la capa de escritorio, para que el día que el upstream publique su propio target
+de Linux este fork se pueda retirar sin dejar deuda.
+
+Cada diferencia con el upstream se documenta abajo con su motivo, no solo con su efecto.
 
 ## Estado verificado
 
@@ -18,7 +31,19 @@ En la máquina de referencia (Fedora 44, Node 24, pnpm) el port pasa:
 - La AppImage generada (**~417 MB**) arranca la GUI y abre una sesión de agente funcional.
   El único `ERROR` del log es `mime_util_xdg`, inocuo en un escritorio sin `xdg-mime` configurado.
 
-## Qué cambia respecto de upstream
+## Diferencias con el upstream
+
+Resumen; el detalle de cada fila está en las subsecciones siguientes.
+
+| | Upstream [`deepseek-ai/deepseek-harness`](https://github.com/deepseek-ai/deepseek-harness) | Este repositorio |
+|---|---|---|
+| Instaladores de escritorio | macOS (arm64/x64) y Windows x64, con auto-actualización | + AppImage `linux-x64`, **sin firmar y sin auto-actualización** |
+| Distribución del artefacto | workflows de release de GitHub | Release manual: AppImage y su `.sha256` como assets |
+| Ruta de publicación automática | targets con workflow de empaquetado | rechaza `linux-x64` con un mensaje explícito |
+| `dsh` dentro del paquete | dentro de `app.asar` | fuera del ASAR (`resources/dsh`) en Linux |
+| Proceso Host | runtime C++ de Electron | Node standalone incluido en el runtime (en Linux empaquetado) |
+| Núcleo del agente, plugins y proveedores | — | sin cambios |
+| Documentación | README y `docs/` del proyecto | + `README-LINUX.md` (este documento) y [CHANGELOG.md](CHANGELOG.md) |
 
 Todo el soporte de Linux está concentrado en la capa de empaquetado de escritorio; no se toca el núcleo del agente.
 
@@ -102,12 +127,99 @@ con la AppImage sin firmar (417 MB) y su `.sha256`:
 sha256sum -c deepseek-harness-0.2.3-alpha.3-linux-x86_64-unsigned.AppImage.sha256
 ```
 
-## Requisitos
+## Instalación en Linux
 
-- Linux x86_64 con escritorio (probado en KDE Wayland).
-- Node.js 24 y pnpm (el repo usa el workspace de pnpm).
-- Para ejecutar la AppImage sin extraerla: FUSE 2 (`libfuse.so.2`); si no está, se puede extraer (ver abajo).
+### Requisitos del sistema
+
+- **x86_64** con escritorio y sesión gráfica (probado en KDE Wayland; X11, GNOME y otras distribuciones no se
+  han probado).
+- Una **glibc moderna**: el runtime usa Electron 44, que necesita una glibc de 2022 o posterior.
+- Bibliotecas de escritorio que Electron carga en tiempo de ejecución: GTK 3, NSS, ALSA, GBM, DRM, X11/XCB y
+  AT-SPI. El comando de cada distribución está abajo.
+- **FUSE 2** (`libfuse.so.2`) para ejecutar la AppImage sin extraerla; sin FUSE también funciona (ver abajo).
+- Espacio en disco: ~500 MB para la AppImage y ~1 GB para el runtime extraído; 8 GB de RAM recomendados si vas
+  a usar modelos locales.
 - No se necesita clave de API de DeepSeek para arrancar la app; sí para usar modelos remotos.
+
+### Dependencias del sistema
+
+Fedora / RHEL:
+
+```sh
+sudo dnf install fuse fuse-libs gtk3 nss alsa-lib mesa-libgbm libdrm libxkbcommon \
+  libXcomposite libXdamage libXrandr libXfixes libXext libxcb at-spi2-core cups-libs pango
+```
+
+Debian / Ubuntu (en 24.04 y posteriores `libasound2` se llama `libasound2t64`):
+
+```sh
+sudo apt install libfuse2 libgtk-3-0 libnss3 libasound2 libgbm1 libdrm2 libxkbcommon0 \
+  libxcomposite1 libxdamage1 libxrandr2 libxfixes3 libxext6 libxcb1 libatk-bridge2.0-0 \
+  libcups2 libpango-1.0-0
+```
+
+Arch / Manjaro:
+
+```sh
+sudo pacman -S fuse2 gtk3 nss alsa-lib mesa libdrm libxkbcommon libxcomposite \
+  libxdamage libxrandr libxfixes libxext libxcb at-spi2-core cups pango
+```
+
+### Instalar la AppImage
+
+1. Descarga la AppImage y su `.sha256` desde el [Release](#descarga).
+2. Verifica el checksum y dale permiso de ejecución:
+
+```sh
+sha256sum -c deepseek-harness-0.2.3-alpha.3-linux-x86_64-unsigned.AppImage.sha256
+chmod +x deepseek-harness-0.2.3-alpha.3-linux-x86_64-unsigned.AppImage
+```
+
+3. Mueve el archivo a un directorio estable (por ejemplo `~/.local/bin`) y ejecútalo desde ahí.
+
+La AppImage **no está firmada**: no lleva firma GPG ni minisign. El único control de integridad es el SHA-256 del
+Release; si el checksum no coincide, no la ejecutes.
+
+### Primera ejecución
+
+```sh
+~/.local/bin/deepseek-harness-*.AppImage --no-sandbox
+```
+
+`--no-sandbox` evita el sandbox de Chromium en kernels con `unprivileged_userns_clone` restringido, lo habitual en
+Fedora y Ubuntu recientes. La app abre la ventana del harness y guarda su perfil en `~/.dsh` (configuración,
+proveedores y sesiones), igual que en macOS y Windows.
+
+Sin FUSE:
+
+```sh
+./deepseek-harness-*.AppImage --appimage-extract
+./squashfs-root/AppRun --no-sandbox
+```
+
+### Integración con el escritorio
+
+La AppImage incluye su archivo `.desktop` y su icono. Para que aparezca en el menú de aplicaciones:
+
+- Con [`AppImageLauncher`](https://github.com/TheAssassin/AppImageLauncher) (o `appimaged`), la primera ejecución
+  ofrece integrarla.
+- A mano, extrae el `.desktop` y el icono y cópialos en tu directorio de usuario:
+
+```sh
+./deepseek-harness-*.AppImage --appimage-extract '*.desktop'
+./deepseek-harness-*.AppImage --appimage-extract '*.png'
+mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/512x512/apps
+cp squashfs-root/*.desktop ~/.local/share/applications/
+cp squashfs-root/*.png ~/.local/share/icons/hicolor/512x512/apps/deepseek-harness.png
+```
+
+Si el `.desktop` generado apunta a una ruta temporal, ajusta `Exec=` a la ruta definitiva de la AppImage y añade
+`--no-sandbox %U`.
+
+### Actualizar
+
+No hay auto-actualización en Linux: descarga la AppImage del Release más reciente, verifica su SHA-256 y reemplaza
+el archivo. El perfil `~/.dsh` se conserva entre versiones.
 
 ## Compilar
 
@@ -130,25 +242,7 @@ apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/deepseek-harnes
 crear la AppImage). Si quieres reutilizar los artefactos ya preparados, `DSH_DESKTOP_PACKAGING_REUSE=1` evita
 recomprimir.
 
-## Ejecutar
-
-```sh
-chmod +x deepseek-harness-*.AppImage
-./deepseek-harness-*.AppImage --no-sandbox
-```
-
-Sin FUSE:
-
-```sh
-./deepseek-harness-*.AppImage --appimage-extract
-./squashfs-root/AppRun --no-sandbox
-```
-
-`--no-sandbox` evita el sandbox de Chromium en kernels con `unprivileged_userns_clone` restringido. La app abre
-la ventana del harness y guarda su perfil en `~/.dsh` (configuración, proveedores y sesiones), igual que en macOS y
-Windows.
-
-### CLI
+## CLI
 
 El CLI instalado por el paquete queda en `resources/runtime/cli/bin/dsh` y se ejecuta con:
 
@@ -157,6 +251,49 @@ El CLI instalado por el paquete queda en `resources/runtime/cli/bin/dsh` y se ej
 ```
 
 En un checkout de desarrollo se puede usar `apps/desktop/cli/dsh-linux` de la misma forma.
+
+## Sincronizar con el upstream
+
+Este fork se mantiene como una capa de commits encima del upstream: se rebasa (`rebase`), no se fusiona (`merge`),
+para que el historial propio quede agrupado y el árbol se pueda descartar entero cuando el upstream publique su
+propio target de Linux.
+
+```sh
+git remote add upstream https://github.com/deepseek-ai/deepseek-harness.git   # si no existe
+git fetch upstream
+git log --oneline HEAD..upstream/master
+git rebase upstream/master                   # reaplica los commits del port
+pnpm install --frozen-lockfile               # si cambió el lockfile
+cd apps/desktop && pnpm run package:linux:x64:unsigned
+```
+
+Después de rebasar:
+
+- Comprueba que el port sigue completo: `grep -rn "linux-x64" apps/desktop apps/desktop-publisher`.
+- Repite las compuertas del repo (las mismas de la sección [Estado verificado](#estado-verificado)).
+- Anota la sincronización en [CHANGELOG.md](CHANGELOG.md): commit del upstream, fecha y cualquier parche del port
+  que haya quedado obsoleto.
+
+Reglas:
+
+- Un commit por tema; los cambios de publicación, empaquetado y runtime se pueden rebasar por separado.
+- Nada de fusionar el upstream en `master`: el port deja de ser legible si el historial se mezcla.
+- Si un cambio del upstream hace innecesario un parche del port, se elimina en su propio commit y se anota.
+
+## Devolver el cambio al upstream
+
+Este fork **no** puede abrir un pull request en el proyecto original: su
+[CONTRIBUTING.md](https://github.com/deepseek-ai/deepseek-harness/blob/master/CONTRIBUTING.md) dice que todavía no
+aceptan PRs externos, y el repositorio tiene los Issues deshabilitados. El canal oficial para contribuir sin código
+son las GitHub Discussions:
+
+- **Ideas**: proponer un target de escritorio para Linux (AppImage) como funcionalidad del proyecto.
+- **Show Your Plugins!**: mostrar este AppImage como build ejecutable del harness.
+- **Q&A**: dudas de instalación en Linux.
+
+Por eso el trabajo se devuelve como **propuesta en Discussions** —con la AppImage, este documento y el SHA-256 como
+prueba— y no como PR: un PR en un repositorio que no los acepta se cierra sin revisión y no ayuda a nadie. Si el
+upstream abre PRs externos o publica su propio target de Linux, este fork se retira o se reduce a lo mínimo.
 
 ## Limitaciones de este fork
 

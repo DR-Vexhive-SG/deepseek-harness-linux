@@ -2,8 +2,7 @@
 
 English | [中文](README.zh.md)
 
-> **Linux port (fork):** this fork adds a `linux-x64` AppImage target that runs the Host under the runtime's
-> standalone Node. See [README-LINUX.md](README-LINUX.md) (Spanish).
+> **Linux desktop build:** DeepSeek Harness ships installers for macOS and Windows only; this repository provides the missing Linux desktop target, an unsigned `linux-x64` AppImage that runs the full harness, Host and tools included, under the runtime's standalone Node. See [README-LINUX.md](README-LINUX.md) (Spanish) for the differences from upstream, the installation steps and the known limitations.
 
 DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
 

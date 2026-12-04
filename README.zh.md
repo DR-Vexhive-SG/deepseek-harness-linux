@@ -2,6 +2,8 @@
 
 [English](README.md) | 中文
 
+> **Linux 桌面版：** DeepSeek Harness 只提供 macOS 与 Windows 安装包；本仓库补上缺失的 Linux 桌面目标，一个未签名的 `linux-x64` AppImage，在 runtime 自带的独立 Node 下运行完整的 harness（含 Host 与工具）。与上游的差异、安装步骤和已知限制见 [README-LINUX.md](README-LINUX.md)（西班牙语）。
+
 DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的开源 agent harness（智能体框架）。
 
 它构建于**一切皆插件**的架构之上，由 [Cordis](https://github.com/cordiverse/cordis) 驱动，其设计参见论文 [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512)。
